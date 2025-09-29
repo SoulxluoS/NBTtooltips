@@ -1,6 +1,7 @@
 package net.mision_thi.nbttooltips.tooltips;
 
 import net.minecraft.component.ComponentChanges;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.*;
 import net.minecraft.registry.Registry;
@@ -58,8 +59,23 @@ public class TooltipChanger {
         // build the nbt text
         NbtTextBuilder builder = new NbtTextBuilder();
         builder.append(Text.translatable("item.nbt_tags.nbttooltips").formatted(Formatting.DARK_GRAY));
-        builder.buildElement(ComponentChanges.CODEC.encodeStart(NBT_OPS_UNLIMITED, itemStack.getComponentChanges()).getOrThrow());
-        list.addAll(index, builder.build());
+        try {
+            builder.buildElement(ComponentChanges.CODEC.encodeStart(NBT_OPS_UNLIMITED, itemStack.getComponentChanges()).getOrThrow());
+            list.addAll(index, builder.build());
+        } catch (Throwable ignored) {
+                builder.buildElement(ComponentChanges.CODEC.encodeStart(NBT_OPS_UNLIMITED, itemStack.getComponentChanges()
+                .withRemovedIf(componentType -> {
+                    if (componentType.equals(DataComponentTypes.EQUIPPABLE)) {
+                        list.add(Text.literal("Broken component:").formatted(Formatting.GRAY));
+                        for (String s : itemStack.get(DataComponentTypes.EQUIPPABLE).toString().replaceAll("(!?)minecraft:", "$1mc:").split("(?<=\\G.{" + 50 + "})")) {
+                            list.add(Text.literal(s).formatted(Formatting.RED));
+                        }
+                        return true;
+                    }
+                    return false;
+                })).getOrThrow());
+            list.addAll(index, builder.build());
+        }
     }
 
     /**
@@ -294,10 +310,10 @@ public class TooltipChanger {
                     NbtCompound compound = (NbtCompound) element;
                     appendNoLineBreak(BRACKET_START).ignoreNextSeparator();
                     for (String key : compound.getKeys()) {
-                        NbtElement e = compound.get(key);
+                        NbtElement e = compound.get(key.replace("!",""));
                         separator();
                         if (e instanceof AbstractNbtNumber) groupStart();
-                        appendField(key.replaceFirst("^minecraft:", "mc:"));
+                        appendField(key.replaceFirst("^(!?)minecraft:", "$1mc:"));
                         stack.push(key);
                         buildElement(e);
                         stack.pop();
