@@ -1,13 +1,13 @@
 package net.mision_thi.nbttooltips.mixin;
 
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.*;
-import net.minecraft.util.Formatting;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.mision_thi.nbttooltips.NBTtooltipsMod;
 import net.mision_thi.nbttooltips.tooltips.TooltipChanger;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,15 +29,15 @@ public abstract class mision_thi_TooltipChanger {
 
 	@Unique private boolean shouldShow = false;
 
-	@Redirect(method = "getTooltip", at = @At(value = "INVOKE", target = "Lnet/minecraft/item/tooltip/TooltipType;isCreative()Z"))
-	protected boolean forceVisible(TooltipType instance) {
-		int code = InputUtil.fromTranslationKey(NBTtooltipsMod.KEYBIND.getBoundKeyTranslationKey()).getCode();
-		shouldShow = InputUtil.isKeyPressed(client.getWindow(), code);
+	@Redirect(method = "getTooltipLines", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/TooltipFlag;isCreative()Z"))
+	protected boolean forceVisible(TooltipFlag instance) {
+		int code = InputConstants.getKey(NBTtooltipsMod.KEYBIND.saveString()).getValue();
+		shouldShow = InputConstants.isKeyDown(client.getWindow(), code);
 		return shouldShow || instance.isCreative();
 	}
 
-	@Inject(method = "getTooltip", at = @At("RETURN"))
-	protected void injectEditTooltipmethod(Item.TooltipContext context, PlayerEntity player, TooltipType type, CallbackInfoReturnable<List<Text>> info) {
+	@Inject(method = "getTooltipLines", at = @At("RETURN"))
+	protected void injectEditTooltipmethod(Item.TooltipContext context, Player player, TooltipFlag type, CallbackInfoReturnable<List<Component>> info) {
 
 		// If the advanced tooltips are on and the shift key is pressed the method is run.
 		if (shouldShow && !isEmpty()) {
@@ -47,13 +47,12 @@ public abstract class mision_thi_TooltipChanger {
 				Before calling the main method from the `tooltip changer` class.
 				We check if the item even has custom NBT.
 			 */
-			if (!itemStack.getComponentChanges().isEmpty()) {
+			if (!itemStack.getComponentsPatch().isEmpty()) {
 				var list = info.getReturnValue();
+                if (!type.isAdvanced()) {
+                    list.add(Component.literal(BuiltInRegistries.ITEM.getKey(itemStack.getItem()).toString()).withStyle(ChatFormatting.DARK_GRAY));
+                }
 				TooltipChanger.Main(itemStack, list);
-				
-				if (!type.isAdvanced()) {
-					list.add(Text.literal(Registries.ITEM.getId(itemStack.getItem()).toString()).formatted(Formatting.DARK_GRAY));
-				}
 			}
 
 		}

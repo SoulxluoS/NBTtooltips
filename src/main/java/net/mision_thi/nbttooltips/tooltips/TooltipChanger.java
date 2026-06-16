@@ -1,20 +1,16 @@
 package net.mision_thi.nbttooltips.tooltips;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.ComponentChanges;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.item.ItemStack;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.HolderOwner;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.*;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryOps;
-import net.minecraft.registry.entry.RegistryEntryOwner;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStack;
 import net.mision_thi.nbttooltips.config.ModConfigs;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
@@ -28,51 +24,51 @@ public class TooltipChanger {
     /**
      * implemented in mixins to make this equal to any owner. used by NBT_OPS_UNLIMITED
      */
-    public static final RegistryEntryOwner<?> ALL_EQUALITY_OWNER = new RegistryEntryOwner<>() {
+    public static final HolderOwner<?> ALL_EQUALITY_OWNER = new HolderOwner<>() {
         @Override
-        public boolean ownerEquals(RegistryEntryOwner<Object> other) {
+        public boolean canSerializeIn(HolderOwner<Object> other) {
             return true;
         }
     };
     /**
      * for encoding unlimited data into NbtElement for getNBT methods
      */
-    private static final RegistryOps<NbtElement> NBT_OPS_UNLIMITED = RegistryOps.of(NbtOps.INSTANCE, new RegistryOps.RegistryInfoGetter() {
+    private static final RegistryOps<Tag> NBT_OPS_UNLIMITED = RegistryOps.create(NbtOps.INSTANCE, new RegistryOps.RegistryInfoLookup() {
         private final RegistryOps.RegistryInfo<?> INFO = new RegistryOps.RegistryInfo<>(ALL_EQUALITY_OWNER, null, null);
 
         @Override
-        public <T> Optional<RegistryOps.RegistryInfo<T>> getRegistryInfo(RegistryKey<? extends Registry<? extends T>> registryRef) {
+        public <T> Optional<RegistryOps.RegistryInfo<T>> lookup(ResourceKey<? extends Registry<? extends T>> registryRef) {
             //noinspection unchecked
             return Optional.of((RegistryOps.RegistryInfo<T>) INFO);
         }
 
     });
 
-    public static void Main(ItemStack itemStack, List<Text> list) {
+    public static void Main(ItemStack itemStack, List<Component> list) {
 
         /*
             Recreate the normal NBT text.
             With that NBT text recreated, we can find the index of the text.
             After we found it we remove it and keep the index stored in the `index` variable.
         */
-        Text findText = Text.translatable("item.components", itemStack.getComponents().size()).formatted(Formatting.DARK_GRAY);
+        Component findText = Component.translatable("item.components", itemStack.getComponents().size()).withStyle(ChatFormatting.DARK_GRAY);
         int index = list.indexOf(findText);
         if (index == -1) index = Math.max(0, list.size() - 1);
         else list.remove(index);
 
         // build the nbt text
         NbtTextBuilder builder = new NbtTextBuilder();
-        builder.append(Text.translatable("item.nbt_tags.nbttooltips").formatted(Formatting.DARK_GRAY));
+        builder.append(Component.translatable("item.nbt_tags.nbttooltips").withStyle(ChatFormatting.DARK_GRAY));
         try {
-            builder.buildElement(ComponentChanges.CODEC.encodeStart(NBT_OPS_UNLIMITED, itemStack.getComponentChanges()).getOrThrow());
+            builder.buildElement(DataComponentPatch.CODEC.encodeStart(NBT_OPS_UNLIMITED, itemStack.getComponentsPatch()).getOrThrow());
             list.addAll(index, builder.build());
         } catch (Throwable ignored) {
-            builder.buildElement(ComponentChanges.CODEC.encodeStart(NBT_OPS_UNLIMITED, itemStack.getComponentChanges()
-                .withRemovedIf(componentType -> {
-                    if (componentType.equals(DataComponentTypes.EQUIPPABLE)) {
-                        list.add(Text.literal("Broken component:").formatted(Formatting.GRAY));
-                        for (String s : itemStack.get(DataComponentTypes.EQUIPPABLE).toString().replaceAll("(!?)minecraft:", "$1mc:").split("(?<=\\G.{" + 50 + "})")) {
-                            list.add(Text.literal(s).formatted(Formatting.RED));
+            builder.buildElement(DataComponentPatch.CODEC.encodeStart(NBT_OPS_UNLIMITED, itemStack.getComponentsPatch()
+                .forget(componentType -> {
+                    if (componentType.equals(DataComponents.EQUIPPABLE)) {
+                        list.add(Component.literal("Broken component:").withStyle(ChatFormatting.GRAY));
+                        for (String s : itemStack.get(DataComponents.EQUIPPABLE).toString().replaceAll("(!?)minecraft:", "$1mc:").split("(?<=\\G.{" + 50 + "})")) {
+                            list.add(Component.literal(s).withStyle(ChatFormatting.RED));
                         }
                         return true;
                     }
@@ -93,71 +89,71 @@ public class TooltipChanger {
                 List.of("minecraft:lore", "[]")
         );
 
-        private final int SPACE_WIDTH = client.textRenderer.getWidth(" ");
+        private final int SPACE_WIDTH = client.font.width(" ");
         // config
-        private final int lineStep = Math.min(ModConfigs.LINE_LIMIT * 6, client.getWindow().getScaledWidth() - 80);
-        private final Formatting stringColour = colour(ModConfigs.STRING_COLOUR);
-        private final Formatting quotationColour = colour(ModConfigs.QUOTATION_COLOUR);
-        private final Formatting separationColour = colour(ModConfigs.SEPARATION_COLOUR);
-        private final Formatting integerColour = colour(ModConfigs.INTEGER_COLOUR);
-        private final Formatting typeColour = colour(ModConfigs.TYPE_COLOUR);
-        private final Formatting fieldColour = colour(ModConfigs.FIELD_COLOUR);
-        private final Formatting lstringColour = colour(ModConfigs.LSTRING_COLOUR);
+        private final int lineStep = Math.min(ModConfigs.LINE_LIMIT * 6, client.getWindow().getGuiScaledWidth() - 80);
+        private final ChatFormatting stringColour = colour(ModConfigs.STRING_COLOUR);
+        private final ChatFormatting quotationColour = colour(ModConfigs.QUOTATION_COLOUR);
+        private final ChatFormatting separationColour = colour(ModConfigs.SEPARATION_COLOUR);
+        private final ChatFormatting integerColour = colour(ModConfigs.INTEGER_COLOUR);
+        private final ChatFormatting typeColour = colour(ModConfigs.TYPE_COLOUR);
+        private final ChatFormatting fieldColour = colour(ModConfigs.FIELD_COLOUR);
+        private final ChatFormatting lstringColour = colour(ModConfigs.LSTRING_COLOUR);
 
-        private final Text SINGLE_QUOTE = Text.literal("'").formatted(quotationColour);
-        private final Text DOUBLE_QUOTE = Text.literal("\"").formatted(quotationColour);
-        private final Text LSTRING = Text.empty().append(DOUBLE_QUOTE).append(Text.literal("....").formatted(lstringColour)).append(DOUBLE_QUOTE);
+        private final Component SINGLE_QUOTE = Component.literal("'").withStyle(quotationColour);
+        private final Component DOUBLE_QUOTE = Component.literal("\"").withStyle(quotationColour);
+        private final Component LSTRING = Component.empty().append(DOUBLE_QUOTE).append(Component.literal("....").withStyle(lstringColour)).append(DOUBLE_QUOTE);
 
-        private final Text INDENT = Text.literal("     ");
-        private final Text SPACE = Text.literal(" ").formatted(separationColour);
-        private final Text BRACKET_START = Text.literal("{").formatted(separationColour);
-        private final Text BRACKET_END = Text.literal("}").formatted(separationColour);
-        private final Text SQUARE_BRACKET_START = Text.literal("[").formatted(separationColour);
-        private final Text SQUARE_BRACKET_END = Text.literal("]").formatted(separationColour);
-        private final Text SEPARATOR = Text.literal(",").formatted(separationColour);
-        private final Text COLON = Text.literal(":").formatted(separationColour);
-        private final Text SEMICOLON = Text.literal(";").formatted(separationColour);
+        private final Component INDENT = Component.literal("     ");
+        private final Component SPACE = Component.literal(" ").withStyle(separationColour);
+        private final Component BRACKET_START = Component.literal("{").withStyle(separationColour);
+        private final Component BRACKET_END = Component.literal("}").withStyle(separationColour);
+        private final Component SQUARE_BRACKET_START = Component.literal("[").withStyle(separationColour);
+        private final Component SQUARE_BRACKET_END = Component.literal("]").withStyle(separationColour);
+        private final Component SEPARATOR = Component.literal(",").withStyle(separationColour);
+        private final Component COLON = Component.literal(":").withStyle(separationColour);
+        private final Component SEMICOLON = Component.literal(";").withStyle(separationColour);
 
-        private final Text BYTE = Text.literal("b").formatted(typeColour);
-        private final Text SHORT = Text.literal("s").formatted(typeColour);
-        private final Text INTEGER = Text.literal("I").formatted(typeColour);
-        private final Text LONG = Text.literal("L").formatted(typeColour);
-        private final Text FLOAT = Text.literal("f").formatted(typeColour);
+        private final Component BYTE = Component.literal("b").withStyle(typeColour);
+        private final Component SHORT = Component.literal("s").withStyle(typeColour);
+        private final Component INTEGER = Component.literal("I").withStyle(typeColour);
+        private final Component LONG = Component.literal("L").withStyle(typeColour);
+        private final Component FLOAT = Component.literal("f").withStyle(typeColour);
 
         private final Stack<String> stack = new Stack<>();
-        private final List<List<Text>> list = new ArrayList<>();
-        private List<Text> currentLine; // should always be list[-1]
+        private final List<List<Component>> list = new ArrayList<>();
+        private List<Component> currentLine; // should always be list[-1]
         private int column = 0;
         private boolean doSpace = false;
         private boolean ignoreNextSeparator = false;
         @Nullable
-        private List<Text> groups = null;
+        private List<Component> groups = null;
 
         @Contract(pure = true)
-        private static Formatting colour(@NotNull String colour) {
+        private static ChatFormatting colour(@NotNull String colour) {
             return switch (colour) {
-                case "black" -> Formatting.BLACK;
-                case "dark_blue" -> Formatting.DARK_BLUE;
-                case "dark_green" -> Formatting.DARK_GREEN;
-                case "dark_aqua" -> Formatting.DARK_AQUA;
-                case "dark_red" -> Formatting.DARK_RED;
-                case "dark_purple" -> Formatting.DARK_PURPLE;
-                case "gold" -> Formatting.GOLD;
-                case "gray" -> Formatting.GRAY;
-                case "dark_gray" -> Formatting.DARK_GRAY;
-                case "blue" -> Formatting.BLUE;
-                case "green" -> Formatting.GREEN;
-                case "aqua" -> Formatting.AQUA;
-                case "red" -> Formatting.RED;
-                case "light_purple" -> Formatting.LIGHT_PURPLE;
-                case "yellow" -> Formatting.YELLOW;
-                default -> Formatting.WHITE;
+                case "black" -> ChatFormatting.BLACK;
+                case "dark_blue" -> ChatFormatting.DARK_BLUE;
+                case "dark_green" -> ChatFormatting.DARK_GREEN;
+                case "dark_aqua" -> ChatFormatting.DARK_AQUA;
+                case "dark_red" -> ChatFormatting.DARK_RED;
+                case "dark_purple" -> ChatFormatting.DARK_PURPLE;
+                case "gold" -> ChatFormatting.GOLD;
+                case "gray" -> ChatFormatting.GRAY;
+                case "dark_gray" -> ChatFormatting.DARK_GRAY;
+                case "blue" -> ChatFormatting.BLUE;
+                case "green" -> ChatFormatting.GREEN;
+                case "aqua" -> ChatFormatting.AQUA;
+                case "red" -> ChatFormatting.RED;
+                case "light_purple" -> ChatFormatting.LIGHT_PURPLE;
+                case "yellow" -> ChatFormatting.YELLOW;
+                default -> ChatFormatting.WHITE;
             };
         }
 
-        private static @NotNull Text joinTexts(@NotNull List<Text> texts) {
-            MutableText text = Text.empty();
-            for (Text sub : texts) text.append(sub);
+        private static @NotNull Component joinTexts(@NotNull List<Component> texts) {
+            MutableComponent text = Component.empty();
+            for (Component sub : texts) text.append(sub);
             return text;
         }
 
@@ -176,26 +172,26 @@ public class TooltipChanger {
 
         private void groupEnd() {
             if (groups != null) {
-                Text text = joinTexts(groups);
+                Component text = joinTexts(groups);
                 groups = null;
                 append(text);
             }
         }
 
-        private NbtTextBuilder appendNoLineBreak(Text text) {
+        private NbtTextBuilder appendNoLineBreak(Component text) {
             return append(text, false);
         }
 
-        private NbtTextBuilder append(Text text) {
+        private NbtTextBuilder append(Component text) {
             return append(text, true);
         }
 
-        private NbtTextBuilder append(Text text, boolean checkLineBreak) {
+        private NbtTextBuilder append(Component text, boolean checkLineBreak) {
             if (groups != null) {
                 groups.add(text);
                 return this;
             }
-            int length = client.textRenderer.getWidth(text);
+            int length = client.font.width(text);
             if (checkLineBreak && column + (doSpace ? SPACE_WIDTH : 0) + length >= lineStep) {
                 nextLine();
                 currentLine.add(INDENT);
@@ -212,15 +208,15 @@ public class TooltipChanger {
             return this;
         }
 
-        private NbtTextBuilder appendRaw(String str, Formatting format) {
-            return append(Text.literal(str).formatted(format));
+        private NbtTextBuilder appendRaw(String str, ChatFormatting format) {
+            return append(Component.literal(str).withStyle(format));
         }
 
         private void appendField(String str) {
             appendRaw(str, fieldColour).appendNoLineBreak(COLON).space();
         }
 
-        private void arrayHeader(Text type) {
+        private void arrayHeader(Component type) {
             appendNoLineBreak(SQUARE_BRACKET_START)
                     .appendNoLineBreak(type)
                     .appendNoLineBreak(SEMICOLON)
@@ -229,13 +225,13 @@ public class TooltipChanger {
         }
 
         private void appendString(String str) {
-            str = NbtString.escape(str);
-            if (client.textRenderer.getWidth(str) >= lineStep) append(LSTRING);
+            str = StringTag.quoteAndEscape(str);
+            if (client.font.width(str) >= lineStep) append(LSTRING);
             else {
-                Text quote = str.charAt(0) == '\'' ? SINGLE_QUOTE : DOUBLE_QUOTE;
-                append(Text.empty()
+                Component quote = str.charAt(0) == '\'' ? SINGLE_QUOTE : DOUBLE_QUOTE;
+                append(Component.empty()
                         .append(quote)
-                        .append(Text.literal(str.substring(1, str.length() - 1)).formatted(stringColour))
+                        .append(Component.literal(str.substring(1, str.length() - 1)).withStyle(stringColour))
                         .append(quote)
                 );
             }
@@ -263,11 +259,11 @@ public class TooltipChanger {
         }
 
         private void appendNumber(String str) {
-            append(Text.literal(str).formatted(integerColour));
+            append(Component.literal(str).withStyle(integerColour));
         }
 
-        private void appendNumber(String str, Text unit) {
-            append(Text.empty().append(str).formatted(integerColour).append(unit));
+        private void appendNumber(String str, Component unit) {
+            append(Component.empty().append(str).withStyle(integerColour).append(unit));
         }
 
         private void append(byte num) {
@@ -294,29 +290,29 @@ public class TooltipChanger {
             appendNumber(Double.toString(num));
         }
 
-        public void buildElement(NbtElement element) {
+        public void buildElement(Tag element) {
             if (element == null) {
                 appendRaw("null", typeColour);
                 return;
             }
-            switch (element.getType()) {
-                case NbtElement.BYTE_TYPE -> append(((NbtByte) element).byteValue());
-                case NbtElement.SHORT_TYPE -> append(((NbtShort) element).shortValue());
-                case NbtElement.INT_TYPE -> append(((NbtInt) element).intValue());
-                case NbtElement.LONG_TYPE -> append(((NbtLong) element).longValue());
-                case NbtElement.FLOAT_TYPE -> append(((NbtFloat) element).floatValue());
-                case NbtElement.DOUBLE_TYPE -> append(((NbtDouble) element).doubleValue());
+            switch (element.getId()) {
+                case Tag.TAG_BYTE -> append(((ByteTag) element).byteValue());
+                case Tag.TAG_SHORT -> append(((ShortTag) element).shortValue());
+                case Tag.TAG_INT -> append(((IntTag) element).intValue());
+                case Tag.TAG_LONG -> append(((LongTag) element).longValue());
+                case Tag.TAG_FLOAT -> append(((FloatTag) element).floatValue());
+                case Tag.TAG_DOUBLE -> append(((DoubleTag) element).doubleValue());
                 //case NbtElement.NUMBER_TYPE -> appendNumber(((AbstractNbtNumber) element).numberValue().toString());
-                case NbtElement.STRING_TYPE -> appendString(textPaths.contains(stack)
+                case Tag.TAG_STRING -> appendString(textPaths.contains(stack)
                         ? element.asString().get().replaceAll("(?<=[,{])\"(?:bold|italic|underlined|strikethrough|obfuscated)\":false,", "").replaceAll(",\"underlined\":false(?=})", "")
                         : element.asString().get());
-                case NbtElement.COMPOUND_TYPE -> {
-                    NbtCompound compound = (NbtCompound) element;
+                case Tag.TAG_COMPOUND -> {
+                    CompoundTag compound = (CompoundTag) element;
                     appendNoLineBreak(BRACKET_START).ignoreNextSeparator();
-                    for (String key : compound.getKeys()) {
-                        NbtElement e = compound.get(key.replace("!",""));
+                    for (String key : compound.keySet()) {
+                        Tag e = compound.get(key.replace("!",""));
                         separator();
-                        if (e instanceof AbstractNbtNumber) groupStart();
+                        if (e instanceof NumericTag) groupStart();
                         appendField(key.replaceFirst("^(!?)minecraft:", "$1mc:"));
                         stack.push(key);
                         buildElement(e);
@@ -325,42 +321,42 @@ public class TooltipChanger {
                     }
                     append(BRACKET_END);
                 }
-                case NbtElement.LIST_TYPE -> {
+                case Tag.TAG_LIST -> {
                     appendNoLineBreak(SQUARE_BRACKET_START).ignoreNextSeparator();
                     stack.push("[]");
-                    for (NbtElement e : (NbtList) element) {
+                    for (Tag e : (ListTag) element) {
                         separator().buildElement(e);
                     }
                     stack.pop();
                     append(SQUARE_BRACKET_END);
                 }
-                case NbtElement.BYTE_ARRAY_TYPE -> {
+                case Tag.TAG_BYTE_ARRAY -> {
                     arrayHeader(BYTE);
-                    for (NbtElement e : (NbtByteArray) element) {
+                    for (Tag e : (ByteArrayTag) element) {
                         separator().append(e.asByte().get());
                     }
                     append(SQUARE_BRACKET_END);
                 }
-                case NbtElement.INT_ARRAY_TYPE -> {
+                case Tag.TAG_INT_ARRAY -> {
                     arrayHeader(INTEGER);
-                    for (NbtElement e : (NbtIntArray) element) {
+                    for (Tag e : (IntArrayTag) element) {
                         separator().append(e.asInt().get());
                     }
                     append(SQUARE_BRACKET_END);
                 }
-                case NbtElement.LONG_ARRAY_TYPE -> {
+                case Tag.TAG_LONG_ARRAY -> {
                     arrayHeader(LONG);
-                    for (NbtElement e : (NbtLongArray) element) {
+                    for (Tag e : (LongArrayTag) element) {
                         separator().append(e.asLong().get());
                     }
                     append(SQUARE_BRACKET_END);
                 }
-                case NbtElement.END_TYPE -> appendRaw("end", typeColour);
-                default -> appendRaw(element.asString().get(), Formatting.RED);
+                case Tag.TAG_END -> appendRaw("end", typeColour);
+                default -> appendRaw(element.asString().get(), ChatFormatting.RED);
             }
         }
 
-        public List<Text> build() {
+        public List<Component> build() {
             return list.stream().map(NbtTextBuilder::joinTexts).toList();
         }
 
