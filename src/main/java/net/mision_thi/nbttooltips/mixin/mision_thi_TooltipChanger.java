@@ -5,7 +5,9 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.tooltip.TooltipType;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.*;
+import net.minecraft.util.Formatting;
 import net.mision_thi.nbttooltips.NBTtooltipsMod;
 import net.mision_thi.nbttooltips.tooltips.TooltipChanger;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,7 +32,7 @@ public abstract class mision_thi_TooltipChanger {
 	@Redirect(method = "getTooltip", at = @At(value = "INVOKE", target = "Lnet/minecraft/item/tooltip/TooltipType;isCreative()Z"))
 	protected boolean forceVisible(TooltipType instance) {
 		int code = InputUtil.fromTranslationKey(NBTtooltipsMod.KEYBIND.getBoundKeyTranslationKey()).getCode();
-		shouldShow = InputUtil.isKeyPressed(client.getWindow().getHandle(), code);
+		shouldShow = InputUtil.isKeyPressed(client.getWindow(), code);
 		return shouldShow || instance.isCreative();
 	}
 
@@ -46,7 +48,12 @@ public abstract class mision_thi_TooltipChanger {
 				We check if the item even has custom NBT.
 			 */
 			if (!itemStack.getComponentChanges().isEmpty()) {
-				TooltipChanger.Main(itemStack, info.getReturnValue());
+				var list = info.getReturnValue();
+				TooltipChanger.Main(itemStack, list);
+				
+				if (!type.isAdvanced()) {
+					list.add(Text.literal(Registries.ITEM.getId(itemStack.getItem()).toString()).formatted(Formatting.DARK_GRAY));
+				}
 			}
 
 		}
